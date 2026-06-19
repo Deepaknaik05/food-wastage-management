@@ -8,12 +8,117 @@ import pandas as pd
 import streamlit as st
 import plotly.express as px
 import plotly.graph_objects as go
-from datetime import datetime, date
-from queries import QUERIES
+from datetime import datetime, date, timedelta
+import random
 import os
+from queries import QUERIES
+
+# ─────────────────────────────────────────────
+# AUTO CREATE DATABASE (works on Streamlit Cloud)
+# ─────────────────────────────────────────────
+def create_database():
+    random.seed(42)
+
+    CITIES = ["Bengaluru", "Mumbai", "Chennai", "Delhi", "Hyderabad", "Pune", "Kolkata", "Ahmedabad"]
+    PROVIDER_TYPES = ["Restaurant", "Grocery Store", "Supermarket", "Hotel", "Bakery", "Catering Service"]
+    RECEIVER_TYPES = ["NGO", "Community Center", "Individual", "Orphanage", "Old Age Home", "School"]
+    FOOD_TYPES = ["Vegetarian", "Non-Vegetarian", "Vegan"]
+    MEAL_TYPES = ["Breakfast", "Lunch", "Dinner", "Snacks"]
+    CLAIM_STATUSES = ["Completed", "Pending", "Cancelled"]
+    FOOD_ITEMS = ["Rice", "Dal", "Chapati", "Biryani", "Sambar", "Idli", "Dosa", "Poha",
+                  "Bread", "Vegetables", "Fruits Mix", "Pasta", "Soup", "Salad", "Paneer Curry",
+                  "Chicken Curry", "Fish Fry", "Egg Bhurji", "Upma", "Khichdi", "Pongal",
+                  "Paratha", "Curd Rice", "Lemon Rice", "Pulao", "Sandwiches", "Cake Slices",
+                  "Cookies", "Fruit Juice", "Milk"]
+    PROVIDER_NAMES = ["Annapoorna Restaurant", "Fresh Mart", "Star Supermarket", "Taj Hotels",
+                      "Golden Bakery", "Spice Garden", "City Catering", "Namma Kadai",
+                      "Paradise Restaurant", "Reliance Fresh", "More Supermarket", "ITC Hotel",
+                      "Sweetness Bakery", "Royal Catering", "Green Valley Restaurant",
+                      "BigBazaar", "Saravana Bhavan", "Haldirams", "MTR Foods", "Udupi Palace"]
+    RECEIVER_NAMES = ["Seva Trust NGO", "Asha Community Center", "Ravi Kumar", "Smile Orphanage",
+                      "Sunset Old Age Home", "Govt. School No.5", "Helping Hands NGO",
+                      "Unity Community Hall", "Priya Sharma", "Rainbow Children Home",
+                      "Elders Care Home", "St. Mary School", "Care Foundation", "New Hope NGO",
+                      "Arogya Community Center", "Mohan Das", "Sunrise Orphanage",
+                      "Green Park Community", "Lakshmi NGO", "City School No.3"]
+
+    conn = sqlite3.connect("food_wastage.db")
+    cur  = conn.cursor()
+
+    cur.executescript("""
+        DROP TABLE IF EXISTS claims;
+        DROP TABLE IF EXISTS food_listings;
+        DROP TABLE IF EXISTS providers;
+        DROP TABLE IF EXISTS receivers;
+
+        CREATE TABLE providers (
+            Provider_ID INTEGER PRIMARY KEY, Name TEXT, Type TEXT,
+            Address TEXT, City TEXT, Contact TEXT
+        );
+        CREATE TABLE receivers (
+            Receiver_ID INTEGER PRIMARY KEY, Name TEXT, Type TEXT,
+            City TEXT, Contact TEXT
+        );
+        CREATE TABLE food_listings (
+            Food_ID INTEGER PRIMARY KEY, Food_Name TEXT, Quantity INTEGER,
+            Expiry_Date TEXT, Provider_ID INTEGER, Provider_Type TEXT,
+            Location TEXT, Food_Type TEXT, Meal_Type TEXT
+        );
+        CREATE TABLE claims (
+            Claim_ID INTEGER PRIMARY KEY, Food_ID INTEGER,
+            Receiver_ID INTEGER, Status TEXT, Timestamp TEXT
+        );
+    """)
+
+    # Insert providers
+    providers = []
+    for i in range(1, 101):
+        providers.append((i, random.choice(PROVIDER_NAMES) + f" #{i}",
+                          random.choice(PROVIDER_TYPES),
+                          f"{random.randint(1,200)}, MG Road",
+                          random.choice(CITIES),
+                          f"+91 {random.randint(7000000000, 9999999999)}"))
+    cur.executemany("INSERT INTO providers VALUES (?,?,?,?,?,?)", providers)
+
+    # Insert receivers
+    receivers = []
+    for i in range(1, 81):
+        receivers.append((i, random.choice(RECEIVER_NAMES) + f" #{i}",
+                          random.choice(RECEIVER_TYPES),
+                          random.choice(CITIES),
+                          f"+91 {random.randint(7000000000, 9999999999)}"))
+    cur.executemany("INSERT INTO receivers VALUES (?,?,?,?,?)", receivers)
+
+    # Insert food listings
+    base_date = datetime.now()
+    food_listings = []
+    for i in range(1, 301):
+        p = random.choice(providers)
+        expiry = (base_date + timedelta(days=random.randint(-5, 30))).strftime("%Y-%m-%d")
+        food_listings.append((i, random.choice(FOOD_ITEMS), random.randint(5, 200),
+                               expiry, p[0], p[2], p[4],
+                               random.choice(FOOD_TYPES), random.choice(MEAL_TYPES)))
+    cur.executemany("INSERT INTO food_listings VALUES (?,?,?,?,?,?,?,?,?)", food_listings)
+
+    # Insert claims
+    food_ids    = [f[0] for f in food_listings]
+    receiver_ids = [r[0] for r in receivers]
+    claims = []
+    for i in range(1, 401):
+        ts = (base_date - timedelta(days=random.randint(0, 90),
+              hours=random.randint(0, 23), minutes=random.randint(0, 59)))
+        claims.append((i, random.choice(food_ids), random.choice(receiver_ids),
+                        random.choices(CLAIM_STATUSES, weights=[60, 30, 10])[0],
+                        ts.strftime("%Y-%m-%d %H:%M:%S")))
+    cur.executemany("INSERT INTO claims VALUES (?,?,?,?,?)", claims)
+
+    conn.commit()
+    conn.close()
+
+# Run only if DB doesn't exist
 if not os.path.exists("food_wastage.db"):
-    exec(open("generate_data.py").read())
-    exec(open("db_setup.py").read())
+    create_database()
+
 # ─────────────────────────────────────────────
 # PAGE CONFIG
 # ─────────────────────────────────────────────
