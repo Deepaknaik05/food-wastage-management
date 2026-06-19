@@ -10,7 +10,10 @@ import plotly.express as px
 import plotly.graph_objects as go
 from datetime import datetime, date
 from queries import QUERIES
-
+import os
+if not os.path.exists("food_wastage.db"):
+    exec(open("generate_data.py").read())
+    exec(open("db_setup.py").read())
 # ─────────────────────────────────────────────
 # PAGE CONFIG
 # ─────────────────────────────────────────────
